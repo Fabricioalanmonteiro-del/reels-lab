@@ -32,3 +32,12 @@ publicar manualmente.
 Os arquivos de saída ficam em `renders/` nesta máquina. O servidor
 escuta apenas em `127.0.0.1`. O fluxo funciona sem conectar uma conta
 Meta. A publicação automática e a coleta de métricas são etapas futuras.
+
+## Teste com vídeo real
+
+A geração e a exportação locais foram validadas com um vídeo vertical de
+35,3 segundos. O Reels Lab gerou três MP4s de 720 × 1280 a 30 fps, com
+texto diferente nos primeiros três segundos e áudio AAC idêntico entre
+as variantes. Os quadros de abertura foram revisados no Mac.
+
+A revisão no celular está pendente. Nenhum Reel foi publicado.
