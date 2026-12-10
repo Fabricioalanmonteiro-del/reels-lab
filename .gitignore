@@ -1,0 +1,26 @@
+.env
+.env.*
+!.env.example
+
+# Local media and FFmpeg output
+renders/
+out/
+output/
+outputs/
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.mkv
+*.avi
+*.m4a
+*.wav
+
+# Meta pilot artifacts
+pilot_state.json
+pilot_insights.jsonl
+
+# Python and local dependencies
+__pycache__/
+*.py[cod]
+.venv/
