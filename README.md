@@ -1,49 +1,61 @@
 # Reels Lab
 
-Crie três versões de um vídeo vertical e descubra qual abertura teve o melhor resultado. O Reels Lab roda no seu computador e funciona sem conta da Meta. A publicação dos vídeos e a coleta dos Insights são manuais.
+Transforme um vídeo em três Reels com aberturas diferentes. O app gera os MP4s no seu computador e permite comparar os resultados depois de 24, 48 e 72 horas. A publicação no Instagram e a coleta dos Insights são manuais.
 
-## Comece por aqui
+## Abra o app
 
-1. Instale [Python 3.9 ou mais recente](https://www.python.org/downloads/) e [FFmpeg com ffprobe](https://ffmpeg.org/download.html). O FFmpeg precisa incluir `drawtext`, `libx264` e AAC. Em vídeos HDR, a conversão para SDR também requer `zscale` e `tonemap`. Use uma fonte instalada entre Arial Bold, DejaVu Sans Bold e Liberation Sans Bold.
-2. Baixe o projeto pelo botão **Code → Download ZIP** e descompacte a pasta. Não abra o HTML diretamente.
-3. No Mac, use **Reels Lab.command**. Se o arquivo veio sem permissão de execução, abra o Terminal na pasta do projeto e rode `python3 start.py`. No Windows, abra **Reels Lab.bat** ou execute `py -3 start.py`. No Linux, use `python3 start.py`.
-4. O inicializador verifica os programas e abre [o app local](http://127.0.0.1:8765/). Deixe o terminal aberto durante o uso. Para encerrar, pressione Ctrl+C e aguarde a conclusão da exportação em andamento.
+1. Instale [Python 3.9 ou mais recente](https://www.python.org/downloads/) e uma distribuição completa do [FFmpeg com ffprobe](https://ffmpeg.org/download.html). A exportação usa `drawtext`, `libx264` e AAC. Para material HDR, o FFmpeg também precisa de `zscale` e `tonemap`.
+2. Baixe o projeto pelo botão **Code → Download ZIP** no GitHub e descompacte a pasta. No macOS, abra **Reels Lab.command**. No Windows, abra **Reels Lab.bat**. No Linux ou se o duplo clique falhar, abra um terminal na pasta e rode `python3 start.py` ou, no Windows, `py -3 start.py`.
+3. O inicializador abre [o painel no navegador](http://127.0.0.1:8765/). Mantenha a janela do inicializador aberta durante o uso. Pressione Ctrl+C para encerrar. Em **Ver demonstração**, você pode experimentar a comparação com dados fictícios.
 
-Não há pacotes Python adicionais. Se quiser apenas iniciar o servidor, use `python3 app.py`. A opção **Ver demonstração** mostra como comparar resultados com dados fictícios, sem alterar os seus testes.
+O editor e a exportação usam a biblioteca padrão do Python. Para desenhar o texto, o app procura fontes do sistema como Arial Bold, Georgia Bold, Courier New Bold e Impact. No Linux, o pacote de fontes DejaVu fornece alternativas para as quatro famílias.
 
-## Crie o primeiro teste
+## Monte as três aberturas
 
-Em **Novo teste**, escolha um vídeo próprio de até 3 minutos e 300 MB. São aceitos MP4, MOV, WebM, MKV e AVI que o FFmpeg consiga ler. Dê um nome ao teste e escreva três aberturas diferentes. Para facilitar a leitura, use frases curtas, sem emojis, de até 100 caracteres.
+1. Em **Novo teste**, escolha um MP4, MOV, WebM, MKV ou AVI de até 3 minutos e 300 MB. Dê um nome ao teste e escreva três ganchos diferentes de até 100 caracteres. Prefira frases que dê para ler em três segundos e evite emojis.
+2. Em **Design**, escolha um estilo pronto entre **Essencial**, **Editorial**, **Impacto** e **Minimal**. Ajuste a fonte, o tamanho, a posição e as cores disponíveis para cada estilo. Para a entrada, escolha **Estático**, **Dissolver**, **Deslizar** ou **Pulso**. O editor indica quando o contraste pode dificultar a leitura.
+3. Alterne entre **A**, **B** e **C** na prévia e reproduza a abertura. Os três ganchos compartilham o mesmo estilo para facilitar a comparação. Em um teste concluído, **Novo com este estilo** usa os ajustes como ponto de partida para outro vídeo.
+4. Escolha **Alta qualidade** ou **Compacta** e clique em **Gerar três vídeos**. Ao terminar, assista às versões e baixe os MP4s. O app exporta em H.264, com áudio AAC quando presente, e usa 1080 × 1920 por padrão. Preserva a proporção do vídeo e preenche o espaço livre com um fundo desfocado.
 
-| Opção | Vídeo | Áudio quando presente |
-| --- | --- | --- |
-| Alta qualidade | H.264, CRF 18, preset fast | AAC a 192 kb/s |
-| Compacta | H.264, CRF 23, preset veryfast | AAC a 128 kb/s |
+## Ative as sugestões de IA, se quiser
 
-As duas opções geram MP4 em 1080 × 1920 por padrão. O vídeo mantém a proporção e, quando sobra espaço, ganha um fundo desfocado. Uma fonte pequena pode ser ampliada, mas o aumento de resolução não recupera detalhes perdidos. A prévia do formulário simula a abertura. Confira nos arquivos finais a posição e a quebra do texto, que fica visível nos primeiros três segundos.
+Instale e abra o [Ollama](https://ollama.com/download). No terminal, execute o comando abaixo uma vez para baixar o modelo. Se o serviço não iniciar com o sistema, use `ollama serve` em outra janela. O Reels Lab procura o modelo local na porta 11434. [Modelo Qwen3 de 4 bilhões de parâmetros](https://ollama.com/library/qwen3:4b) · [Comandos do Ollama](https://docs.ollama.com/cli)
 
-Clique em **Gerar três vídeos**. Acompanhe a versão em processamento e, ao terminar, revise A, B e C. O app processa um teste por vez. Se precisar recarregar a página após o envio, o navegador tenta retomar o acompanhamento. Use os botões de download para levar os vídeos ao celular e conferir legibilidade e sincronia antes de publicar.
+```sh
+ollama pull qwen3:4b
+```
 
-## Compare com o mesmo tempo no ar
+Com o Ollama em execução, abra **Novo teste** e clique em **Sugerir com IA**. Você pode selecionar um vídeo, escrever um resumo em **Adicionar contexto** ou combinar os dois. Abra **Conferir o que a IA leu** para revisar as fontes disponíveis. Clique em uma sugestão para aplicá-la ao campo correspondente ou em **Usar as três**. Todos os ganchos continuam editáveis.
 
-1. Publique manualmente os Reels em condições semelhantes. Evite mudar a legenda ou a edição entre as versões.
-2. Em **Registrar métricas**, informe quando cada Reel foi publicado e, se quiser, o link HTTPS. Os horários seguem o relógio local. O painel calcula a previsão de coleta a partir da publicação de cada versão.
-3. Selecione **24 h**, **48 h** ou **72 h** e copie os valores acumulados de cada Reel dos Insights. Use zero se o resultado for zero. Deixe ausentes os números que a plataforma não mostrar. Salve as métricas.
-4. Em **Resultados**, escolha retenção em 3 segundos, visualizações, alcance, tempo médio assistido ou interações. O gráfico destaca a maior medida somente com as três versões preenchidas na mesma janela. Empates são indicados. A diferença de retenção é expressa em pontos percentuais.
-5. Use **Exportar CSV** para baixar os nove registros do teste. O arquivo usa UTF-8, ponto e vírgula como separador e vírgula decimal.
+- **Texto na tela**. O app lê até oito quadros com o Vision no macOS ou com o Tesseract, quando instalado com dados de português ou inglês. Textos rápidos, pequenos ou desfocados podem escapar. No macOS, alguns objetos e cenários também podem servir de pista.
+- **Fala**. A transcrição em português é opcional. Em Macs com Apple Silicon, ela requer `mlx_whisper` e uma cópia local de `mlx-community/whisper-large-v3-turbo` no cache padrão do Hugging Face. O app detecta a instalação e usa os arquivos locais.
+- **Resumo**. Se o trecho for silencioso ou a leitura não captar o assunto, descreva no contexto o que acontece em cena. Você também pode gerar ideias a partir de um resumo de até 800 caracteres antes de escolher o arquivo.
 
-O destaque descreve os valores registrados. Horário, público e distribuição podem influenciar a comparação. Repita o teste antes de atribuir o resultado apenas ao gancho.
+Revise nomes, números e afirmações antes de gerar os vídeos. O app executa uma análise ou uma exportação por vez e pede ao Ollama que libere a memória do modelo ao devolver as sugestões.
+
+## Compare os resultados
+
+Publique as versões em condições semelhantes. Em **Registrar métricas**, informe a data e a hora local de cada publicação e, se quiser, o link do Reel. O painel calcula os horários de coleta para cada versão.
+
+Selecione **24 h**, **48 h** ou **72 h** e copie os totais acumulados dos Insights. Use zero para um resultado medido como zero e deixe em branco os dados indisponíveis. Em **Resultados**, escolha retenção em 3 segundos, visualizações, alcance, tempo médio assistido ou interações. Com as três medidas preenchidas na mesma janela, o painel indica o maior valor ou um empate. A diferença de retenção aparece em pontos percentuais.
+
+**Exportar CSV** reúne as três versões nas três janelas em nove linhas. Horário, público e distribuição também influenciam os resultados. Repita o teste antes de atribuir a diferença ao gancho.
 
 ## Dados e privacidade
 
-- Cada teste concluído fica em `renders/<id>/`, com três MP4s e um `batch.json`. Faça uma cópia de `renders/` antes de mudar o projeto de lugar. Os vídeos e as métricas não são enviados ao GitHub.
-- A cópia temporária do vídeo de entrada é removida após o processamento. Uma queda de energia ou interrupção forçada pode deixar arquivos parciais fora do histórico. Seu arquivo original permanece na pasta de origem.
-- O app escuta em `127.0.0.1`. Use em um computador confiável, com arquivos seus. Não exponha o servidor à internet. Não há login ou separação de usuários no mesmo computador.
-- Pastas antigas sem `batch.json` ficam preservadas, mas não aparecem automaticamente. Para importar um lote anterior de três MP4s, use a função `storage.import_batch` documentada no código e testada em `test_app.py`. Ela copia os arquivos sem recodificá-los.
-- Configure `REELS_LAB_DIR` para escolher a pasta de dados, `REELS_LAB_PORT` para mudar a porta e `REELS_LAB_SIZE` para alterar a resolução de saída (por exemplo, `720x1280`). Use apenas uma instância do servidor por pasta de dados.
+O servidor escuta em `127.0.0.1`. A análise usa cópias temporárias e envia somente o texto de contexto e o material extraído ao Ollama local. O histórico guarda os ganchos usados, o estilo, as métricas e os MP4s. Transcrições e materiais lidos pela IA ficam fora desse histórico.
 
-## Desenvolvimento
+Cada teste concluído fica em `renders/<id>/`, com três vídeos e um `batch.json`. Faça backup dessa pasta. Uma interrupção forçada pode deixar arquivos parciais. Pastas antigas sem `batch.json` podem ser importadas por meio de `storage.import_batch`.
 
-A interface usa HTML, CSS e JavaScript locais. A API usa a biblioteca padrão do Python e chama FFmpeg e ffprobe. Para validar a API, os lançadores e a exportação, execute `python3 -m unittest discover -v`. Os testes de vídeo usam arquivos temporários gerados pelo FFmpeg. Para verificar a comparação e a exportação CSV, use `node --test test_dashboard.js` com Node.js 18 ou posterior. Node.js é necessário apenas para esses testes.
+Para mudar a pasta de dados, a porta ou a resolução de saída, configure respectivamente `REELS_LAB_DIR`, `REELS_LAB_PORT` e `REELS_LAB_SIZE`. A resolução aceita dimensões pares, como `720x1280`. Use uma instância do servidor por pasta de dados.
 
-Projeto independente distribuído sob [licença MIT](LICENSE).
+## Testes
+
+Na pasta do projeto, rode a suíte Python e os testes da interface. Os testes de exportação usam vídeos temporários gerados pelo FFmpeg. Node.js 18 ou mais recente é necessário apenas para os testes JavaScript.
+
+```sh
+python3 -m unittest discover -v
+node --test test_dashboard.js test_studio.js
+```
+
+Projeto independente distribuído sob a [licença MIT](LICENSE).

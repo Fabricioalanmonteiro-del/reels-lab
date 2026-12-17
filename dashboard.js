@@ -61,6 +61,7 @@ function startDashboard() {
   const $$=selector=>Array.from(document.querySelectorAll(selector));
   const main=$('#main'), history=$('#history'), dialog=$('#dialog'), toast=$('#toast');
   const icons={
+    spark:'M10 3C9 10 8 11 2 12c6 1 7 2 8 9 1-7 2-8 8-9-6-1-7-2-8-9ZM19 2v6m-3-3h6m-2 11v5m-2.5-2.5h5',
     plus:'M12 5v14M5 12h14', menu:'M3 6h18M3 12h18M3 18h18', x:'M6 6l12 12M6 18 18 6',
     search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 5.5 5 5',
     chart:'M4 20V9m8 11V4m8 16v-7', help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.4 2.6c-.9.5-1.4 1-1.4 2.4m0 3h.01',
@@ -86,7 +87,7 @@ function startDashboard() {
   const format=(n,k)=>Number.isFinite(n)?n.toLocaleString('pt-BR',{maximumFractionDigits:2})+measures[k].unit:'—';
   const duration=s=>[Math.floor(s/60),Math.floor(s%60)].map(v=>String(v).padStart(2,'0')).join(':');
   const action=(id,text,symbol,cls='secondary')=>`<button type="button" data-action="${id}" class="${cls}">${icon(symbol)}${text}</button>`;
-  let batches=[], selected=null, hours=24, metric='retention', tab='videos', draftUrl='', busy=false, timer;
+  let batches=[], selected=null, hours=24, metric='retention', tab='videos', draftUrl='', busy=false, timer, studio;
   const demo=demoBatch();
   function notify(msg) {
     clearTimeout(timer);toast.textContent=msg;toast.hidden=false;timer=setTimeout(()=>toast.hidden=true,4800);
@@ -128,11 +129,12 @@ function startDashboard() {
   };
   $('#query').oninput=sidebar;
   function clearSource() {if(draftUrl) URL.revokeObjectURL(draftUrl);draftUrl='';}
-  function show(batch,view) {
+  function show(batch,view,initialStyle) {
+    studio?.destroy();studio=null;
     menu(false);clearSource();selected=batch;tab=view||'videos';
     document.title=(batch?.name||'Novo teste')+' · Reels Lab';
     sidebar();
-    if(!batch) createForm();
+    if(!batch) createForm(initialStyle);
     else {
       const isDemo=batch.id==='demo';
       main.innerHTML=`<header class="page-head">
@@ -151,7 +153,7 @@ function startDashboard() {
     $('#panel').innerHTML=`<div class="gallery">${selected.variants.map((v,i)=>`
       <article class="take">
         <div class="cover">
-          <video muted playsinline preload="metadata" aria-hidden="true" src="${esc(v.url)}#t=0.1"></video>
+          <video muted playsinline preload="metadata" aria-hidden="true" src="${esc(v.url)}#t=${Math.min(.6,selected.duration/2)}"></video>
           <button type="button" data-play="${i}" aria-label="Assistir ao gancho ${letters[i]}"><span>${icon('play',23)}</span></button>
           <span class="time">${duration(selected.duration)}</span>${label(i)}
         </div>
@@ -161,6 +163,7 @@ function startDashboard() {
           <a class="icon-btn" href="${esc(v.url)}" download="reels-lab-${letters[i]}.mp4" aria-label="Baixar MP4 ${letters[i]}" title="Baixar MP4 ${letters[i]}">${icon('download',19)}</a>
         </div>
       </article>`).join('')}</div>
+      ${selected.style?`<div class="reuse">${icon('layers')}<span>${ReelsStudio.names[selected.style.layout]} · ${ReelsStudio.fonts[selected.style.font]} · ${ReelsStudio.animations[selected.style.animation]}</span>${action('reuse','Novo com este estilo','plus','text-link')}</div>`:''}
       <div class="tip">${icon('info',18)}<span>Revise a abertura e o áudio no celular. Depois de publicar, registre os números do Instagram Insights.</span></div>`;
   }
   function modal(title,body,cls='') {
@@ -302,7 +305,7 @@ function startDashboard() {
   }
   function guide() {
     modal('Como testar seus ganchos',`<div class="steps">
-      <h3>1. Prepare as três versões</h3><p>Use um vídeo de até 3 minutos e 300 MB. Escreva três aberturas curtas, de preferência até 40 caracteres. O texto aparece nos primeiros 3 segundos.</p>
+      <h3>1. Prepare as três versões</h3><p>Escolha um vídeo de até 3 minutos e 300 MB. Escreva três aberturas curtas ou use “Sugerir com IA”. Confira os fatos e ajuste as frases. Em Design, escolha o estilo e reproduza os primeiros 3 segundos. As três versões usam a mesma aparência.</p>
       <h3>2. Revise e publique</h3><p>Assista aos MP4s no celular. Confira a voz, a imagem e a leitura. Publique manualmente no Instagram com a mesma legenda e configurações semelhantes.</p>
       <h3>3. Registre os Insights</h3><p>Em “Registrar métricas”, informe a data e o horário de cada publicação. Volte após 24, 48 e 72 horas de cada Reel e anote os totais de cada intervalo.</p>
       <h3>4. Compare os resultados</h3><p>Na aba Resultados, escolha uma métrica. Comece pela retenção em 3 segundos, se disponível. Teste o gancho de melhor resultado em outro vídeo antes de tirar conclusões.</p>
@@ -310,13 +313,18 @@ function startDashboard() {
   }
 
 
-  function createForm() {
+  function createForm(initial) {
     main.innerHTML=`<header class="page-head"><div>
       <h1>Novo teste</h1><p class="meta">Um vídeo, três maneiras de prender a atenção.</p>
       </div>${action('guide','Como funciona','help','plain')}</header>
       <div class="studio">
-      <form id="create">
+      <form id="create" novalidate>
         <fieldset id="inputs">
+          <div class="studio-pages switch" role="group" aria-label="Editar abertura">
+            <button type="button" data-page="content" aria-pressed="true">${icon('edit',16)}Conteúdo</button>
+            <button type="button" data-page="design" aria-pressed="false">${icon('layers',17)}Design</button>
+          </div>
+          <div id="content-fields">
           <label>Nome do teste<input type="text" id="name" placeholder="Ex. Lançamento da coleção" maxlength="100" required></label>
           <div><label class="drop" id="drop" for="source">
             <input type="file" id="source" accept=".mp4,.mov,.webm,.mkv,.avi,.m4v,video/*" required>
@@ -324,10 +332,12 @@ function startDashboard() {
             <span><strong id="filename">Escolher ou arrastar um vídeo</strong>
             <small id="filehint">MP4, MOV, WebM, MKV ou AVI · Até 3 min e 300 MB</small></span>
           </label></div>
-          <div><div class="form-heading"><strong>Ganchos de abertura</strong><small>3 segundos</small></div>
+          <div>${ReelsStudio.aiMarkup(icon)}
             <div class="hooks">${letters.map((l,i)=>`<label>${label(i)}<input name="hook" maxlength="100" aria-label="Gancho ${l}" placeholder="${['Comece com uma pergunta','Experimente um dado curioso','Mostre o benefício'][i]}" required></label>`).join('')}</div>
-            <p class="note">Prefira frases curtas, sem emojis. Até 100 caracteres por gancho.</p>
+            <p class="note">Abertura de 3 segundos. Use até 100 caracteres, sem emojis.</p>
           </div>
+          </div>
+          <div id="design-fields" hidden>${ReelsStudio.designMarkup()}</div>
           <div><strong>Qualidade de exportação</strong>
             <div class="qualities">
               <label><input type="radio" name="quality" value="high" checked><span>Alta qualidade<small>Mais detalhes</small></span></label>
@@ -360,70 +370,72 @@ function startDashboard() {
             </g>
           </svg></div>
           <video playsinline muted controls id="original" hidden></video>
-          <span class="live-hook"></span>
+          <img id="overlay" alt="" hidden>
           <p id="file-fallback" hidden>Este navegador não reproduz o original. Você ainda pode gerar os MP4s.</p>
         </div>
-        <p class="note">Simulação da abertura. Confira o enquadramento nos MP4s gerados.</p>
+        <div class="preview-tools">
+          <button type="button" id="replay" aria-pressed="false" disabled>${icon('play',16)}Reproduzir abertura <span>3 s</span></button>
+          <p id="style-summary"></p>
+          <p class="error" id="preview-error" role="status" hidden></p>
+          <small id="model-state">Verificando IA local…</small>
+        </div>
       </section></div>`;
     const form=$('#create'),source=$('#source'),original=$('#original'),hooks=$$('input[name=hook]');
-    let current=0;
-    function preview(i) {
-      current=i;
-      for(const b of $$('[data-preview]')) b.setAttribute('aria-pressed',String(Number(b.dataset.preview)===i));
-      $('.live-hook').textContent=hooks[i].value.trim()||'Gancho '+letters[i];
-      $('.live-hook').hidden=original.currentTime>=3 && !original.hidden;
-    }
-    preview(0);
-    hooks.forEach((el,i)=>{
-      el.oninput=()=>preview(i);
-      el.onfocus=()=>{if(original.currentTime>=3)original.currentTime=0;preview(i);};
-    });
-    for(const b of $$('[data-preview]')) b.onclick=()=>{if(original.currentTime>=3) original.currentTime=0; preview(Number(b.dataset.preview));};
-    original.ontimeupdate=()=>preview(current);
+    studio=ReelsStudio.mount({form,hooks,source,video:original,icon,esc,request,notify,initial});
     original.onerror=()=>{original.hidden=true;$('#file-fallback').hidden=false;};
     const err=form.querySelector('.error');
     const drop=$('#drop');
+    const fileLabel=$('#filename').textContent,fileHelp=$('#filehint').textContent;
+    let previousName='';
     source.onchange=()=>{
-      const f=source.files[0]; if(!f) return;
+      const f=source.files[0],name=$('#name');
+      studio.changed();
       clearSource();err.textContent='';
+      const draft=ReelsStudio.fileDraft(f,name.value,previousName);
+      name.value=draft.name;previousName=draft.suggested;
+      if(!draft.valid) {
+        if(f)err.textContent='Selecione um vídeo válido de até 300 MB.';
+        source.value='';original.hidden=true;original.removeAttribute('src');original.load();
+        $('#filename').textContent=fileLabel;$('#filehint').textContent=fileHelp;
+        $('#file-fallback').hidden=true;$('.empty-art').hidden=false;return;
+      }
       $('#filename').textContent=f.name;
       $('#filehint').textContent=`${(f.size/1048576).toFixed(1).replace('.',',')} MB · Clique para trocar`;
-      if (!$('#name').value.trim()) $('#name').value=f.name.replace(/\.[^.]+$/,'').slice(0,100);
-      if(f.size>300*1024*1024||!f.size) {
-        err.textContent='Selecione um vídeo válido de até 300 MB.';source.value='';original.hidden=true;
-        $('.empty-art').hidden=false;return;
-      }
       draftUrl=URL.createObjectURL(f);original.src=draftUrl;original.hidden=false;
       $('.empty-art').hidden=true;$('#file-fallback').hidden=true;
       original.onloadedmetadata=()=>{
         if(Number.isFinite(original.duration)&&original.duration>180) err.textContent='O vídeo passa de 3 minutos. Escolha um trecho mais curto.';
       };
-      preview(current);
     };
     drop.ondragover=e=>{e.preventDefault();drop.classList.add('drag');};
     drop.ondragleave=()=>drop.classList.remove('drag');
     drop.ondrop=e=>{
       e.preventDefault();drop.classList.remove('drag');
-      if(busy)return;
+      if(busy||source.disabled)return;
       if(e.dataTransfer.files.length!==1){err.textContent='Arraste um vídeo por vez.';return;}
       source.files=e.dataTransfer.files;source.onchange();
     };
     form.onsubmit=async e=>{
-      e.preventDefault();if(busy)return;
+      e.preventDefault();if(busy||source.disabled)return;
       const name=$('#name').value.trim(),texts=hooks.map(h=>h.value.trim()),file=source.files[0];
       const quality=form.elements.quality.value;
-      if(!name||texts.some(h=>!h)){err.textContent='Preencha o nome e os três ganchos.';return;}
-      if(new Set(texts.map(t=>t.toLocaleLowerCase('pt-BR'))).size<3) {
-        err.textContent='Use um texto diferente para cada gancho.';return;
-      }
+      const invalid=(message,field)=>{
+        studio.content();err.textContent=message;
+        field.focus();notify(message);
+      };
       if(!file || !file.size || file.size>300*1024*1024 || (Number.isFinite(original.duration)&&original.duration>180)) {
-        err.textContent='Escolha um vídeo de até 3 minutos e 300 MB.';return;
+        return invalid('Escolha um vídeo de até 3 minutos e 300 MB.',source);
+      }
+      if(!name||texts.some(h=>!h))return invalid('Preencha o nome e os três ganchos.',!name?$('#name'):hooks[texts.indexOf('')]);
+      if(new Set(texts.map(t=>t.toLocaleLowerCase('pt-BR'))).size<3) {
+        return invalid('Use um texto diferente para cada gancho.',hooks[0]);
       }
       original.pause();err.textContent='';busy=true;$('#inputs').disabled=true;
       progress('Preparando o vídeo…');
       try {
         const job=await request('/render',{method:'POST',body:file,headers:{
           'X-Reels-Hooks':encodeURIComponent(JSON.stringify(texts)),
+          'X-Reels-Style':encodeURIComponent(JSON.stringify(studio.style())),
           'X-Reels-Name':encodeURIComponent(name),'X-Reels-Quality':quality
         }});
         try {localStorage.setItem('reels-job',job.id);} catch {}
@@ -482,12 +494,14 @@ function startDashboard() {
     if(cmd==='guide') {menu(false);guide();return;}
     if(busy && (id||cmd==='new'||cmd==='demo')){menu(false);notify('Aguarde a geração dos três vídeos.');return;}
     if(id||cmd==='new'||cmd==='demo') {
-      if($('#source')?.files.length && !confirm('Sair sem gerar os vídeos? O formulário será descartado.'))return;
+      if(($('#source')?.files.length || $('#context')?.value || $$('input[name=hook]').some(h=>h.value)) &&
+         !confirm('Sair sem gerar os vídeos? O formulário será descartado.'))return;
       metric='retention';hours=24;
       if(id) show(batches.find(b=>b.id===id));else if(cmd==='new')show(null);else show(demo,'results');
       return;
     }
     if(cmd==='videos'||cmd==='results')show(selected,cmd);
+    if(cmd==='reuse') {show(null,'videos',selected.style);notify('Estilo aplicado ao novo teste.');}
     if(cmd==='metrics')metricsForm();
     if(cmd==='export')exportCSV();
     if(play!==undefined)player(Number(play));

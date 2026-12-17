@@ -5,6 +5,7 @@ import re
 import shutil
 import signal
 import socket
+import tempfile
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,19 +14,43 @@ from urllib.parse import unquote
 from weakref import WeakSet
 
 import storage
+import renderer
+import screen_text
+import hook_ai
 from renderer import render
 from storage import BATCH_ID, MEDIA
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {"/index.html": "text/html; charset=utf-8", "/style.css": "text/css; charset=utf-8",
+          "/studio.js": "text/javascript; charset=utf-8", "/studio.css": "text/css; charset=utf-8",
           "/dashboard.js": "text/javascript; charset=utf-8", "/logo.svg": "image/svg+xml"}
 MAX_BYTES = 300 * 1024 * 1024
-RENDER_SLOT = threading.Semaphore(1)
+# Keep model inference and Full HD encoding apart on machines with shared memory.
+PROCESSING_SLOT = threading.Semaphore(1)
+BUSY_MESSAGE = "Uma análise ou exportação está em andamento. Aguarde terminar."
+PREVIEW_SLOTS = threading.Semaphore(2)
 JOB_LOCK = threading.Lock()
 JOBS = {}  # Only active work and recent failures. Completed jobs live on disk.
 
 
-def run_job(folder, hooks, name, quality):
+def analyze_video(source, context):
+    """Keep transcripts in the response only, never in the saved batch."""
+    screen = {"text": "", "scenes": ""}
+    if source:
+        renderer._probe(source)
+        screen = screen_text.analyze(source)
+    visual = screen["text"]
+    if screen["scenes"]:
+        visual += "\nObjetos ou cenários prováveis, sem certeza: " + screen["scenes"]
+    result = hook_ai.suggest(source, visual_text=visual.strip(), context=context)
+    if "screen" in result["sources"] and not screen["text"]:
+        result["sources"].remove("screen")
+    if screen["scenes"]:
+        result["sources"].append("scenes")
+    return dict(result, screen=screen["text"], scenes=screen["scenes"])
+
+
+def run_job(folder, hooks, name, quality, style=None):
     def progress(current):
         with JOB_LOCK:
             JOBS[folder.name] = {"status": "rendering", "current": current}
@@ -33,7 +58,10 @@ def run_job(folder, hooks, name, quality):
     source = folder / "source"
     failure = None
     try:
-        metadata = render(source, hooks, folder, quality=quality, on_progress=progress)
+        options = {} if style is None else {"style": style}
+        metadata = render(source, hooks, folder, quality=quality, on_progress=progress, **options)
+        if style is not None:
+            metadata["style"] = style
         source.unlink()
         storage.create_batch(folder, hooks, name, metadata)
     except Exception as error:
@@ -48,7 +76,7 @@ def run_job(folder, hooks, name, quality):
                 JOBS[folder.name] = {"status": "error", "error": failure}
                 if len(JOBS) > 50:
                     JOBS.pop(next(iter(JOBS)))
-            RENDER_SLOT.release()
+            PROCESSING_SLOT.release()
 
 
 def byte_range(header, size):
@@ -93,7 +121,7 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; "
+        self.send_header("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; img-src 'self' blob:; "
                          "style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; "
                          "frame-ancestors 'none'")
         super().end_headers()
@@ -149,6 +177,8 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self.serve_file(ROOT / path[1:], STATIC[path])
         if path == "/api/batches":
             return self.respond(200, {"batches": storage.list_batches(MEDIA)})
+        if path == "/api/ai":
+            return self.respond(200, dict(hook_ai.status(), screen=screen_text.available()))
         job = re.fullmatch(rf"/api/jobs/({BATCH_ID})", path)
         if job:
             job_id = job.group(1)
@@ -172,51 +202,107 @@ class LocalHandler(BaseHTTPRequestHandler):
                              else "Envie os dados do teste em até 64 KB.")
         return int(lengths[0])
 
+    def receive_file(self, path, size):
+        with path.open("xb") as stream:
+            while size:
+                chunk = self.rfile.read(min(size, 1024 * 1024))
+                if not chunk:
+                    raise ValueError("O envio foi interrompido. Selecione o vídeo novamente.")
+                stream.write(chunk)
+                size -= len(chunk)
+
+    def json_object(self):
+        size = self.body_size(64 * 1024)
+        body = self.rfile.read(size)
+        if len(body) != size:
+            raise ValueError("O envio foi interrompido. Tente novamente.")
+        data = parse_json(body)
+        if not isinstance(data, dict):
+            raise ValueError("Envie os campos do formulário.")
+        return data
+
+    def suggestions(self):
+        manual = self.headers.get_content_type() == "application/json"
+        context = (self.json_object().get("context") if manual else
+                   unquote(self.headers.get("X-Reels-Context", "")))
+        if not isinstance(context, str) or len(context) > 800 or (manual and not context.strip()):
+            raise ValueError("Escolha um vídeo ou escreva um resumo de até 800 caracteres.")
+        context = " ".join(context.split())
+        if context and not storage.valid_text(context, 800):
+            raise ValueError("Confira o texto do resumo.")
+        size = 0 if manual else self.body_size(MAX_BYTES)
+        if not PROCESSING_SLOT.acquire(blocking=False):
+            return self.respond(429, {"error": BUSY_MESSAGE})
+        try:
+            with tempfile.TemporaryDirectory(prefix="reels-analysis-") as temp:
+                source = None
+                if size:
+                    source = Path(temp) / "source"
+                    self.receive_file(source, size)
+                result = analyze_video(source, context)
+        finally:
+            PROCESSING_SLOT.release()
+        self.respond(200, result)
+
+    def preview(self):
+        payload = self.json_object()
+        hook = payload.get("hook")
+        if not storage.valid_text(hook):
+            raise ValueError("Preencha o gancho com até 100 caracteres.")
+        style = renderer.normalize_style(payload.get("style"))
+        if not PREVIEW_SLOTS.acquire(timeout=3):
+            return self.respond(429, {"error": "Aguarde a prévia atual e tente novamente."})
+        try:
+            image = renderer.preview_png(hook, style)
+        finally:
+            PREVIEW_SLOTS.release()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(image)))
+        self.end_headers()
+        self.wfile.write(image)
+
     def upload(self):
         size = self.body_size(MAX_BYTES)
         hooks = parse_json(unquote(self.headers.get("X-Reels-Hooks", "")))
         name = unquote(self.headers.get("X-Reels-Name", "Novo teste"))
         quality = self.headers.get("X-Reels-Quality", "high")
         storage.validate_input(name, hooks, quality)
-        if not RENDER_SLOT.acquire(blocking=False):
-            return self.respond(429, {"error": "Há uma geração em andamento. Aguarde terminar."})
+        raw_style = self.headers.get("X-Reels-Style")
+        style = renderer.normalize_style(parse_json(unquote(raw_style))) if raw_style is not None else None
+        if not PROCESSING_SLOT.acquire(blocking=False):
+            return self.respond(429, {"error": BUSY_MESSAGE})
         folder = MEDIA / uuid.uuid4().hex
         created = False
         try:
             folder.mkdir(parents=True, mode=0o700)
             created = True
-            with (folder / "source").open("wb") as stream:
-                while size:
-                    chunk = self.rfile.read(min(size, 1024 * 1024))
-                    if not chunk:
-                        raise ValueError("O envio foi interrompido. Selecione o vídeo novamente.")
-                    stream.write(chunk)
-                    size -= len(chunk)
+            self.receive_file(folder / "source", size)
             with JOB_LOCK:
                 JOBS[folder.name] = {"status": "rendering", "current": 1}
-            threading.Thread(target=run_job, args=(folder, hooks, name, quality), daemon=False).start()
+            threading.Thread(target=run_job, args=(folder, hooks, name, quality, style), daemon=False).start()
         except Exception:
             with JOB_LOCK:
                 JOBS.pop(folder.name, None)
             if created:
                 shutil.rmtree(folder, ignore_errors=True)
-            RENDER_SLOT.release()
+            PROCESSING_SLOT.release()
             raise
         self.respond(202, {"id": folder.name})
 
     def write_route(self, path):
         if path == "/render":
             return self.upload()
+        if path == "/api/suggest":
+            return self.suggestions()
+        if path == "/api/preview":
+            return self.preview()
         edit = re.fullmatch(rf"/api/batches/({BATCH_ID})", path)
         if not edit:
             raise FileNotFoundError
         if self.headers.get_content_type() != "application/json":
             return self.respond(415, {"error": "Envie as métricas em JSON."})
-        size = self.body_size(64 * 1024)
-        body = self.rfile.read(size)
-        if len(body) != size:
-            raise ValueError("O envio foi interrompido. Tente salvar novamente.")
-        payload = parse_json(body)
+        payload = self.json_object()
         batch = storage.update_batch(MEDIA / edit.group(1), payload)
         self.respond(200, {"batch": batch})
 
@@ -263,10 +349,10 @@ class LocalServer(ThreadingHTTPServer):
             except OSError:
                 pass  # Already closed by the handler.
         super().server_close()
-        if not RENDER_SLOT.acquire(blocking=False):
-            print("Aguarde a conclusão da exportação antes de fechar esta janela.", flush=True)
-            RENDER_SLOT.acquire()
-        RENDER_SLOT.release()
+        if not PROCESSING_SLOT.acquire(blocking=False):
+            print("Aguarde a conclusão do processamento antes de fechar esta janela.", flush=True)
+            PROCESSING_SLOT.acquire()
+        PROCESSING_SLOT.release()
 
 
 def main():

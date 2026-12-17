@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import threading
 import uuid
+from renderer import normalize_style
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -87,6 +88,8 @@ def _validate_record(folder, batch):
             or not 0 < batch["duration"] <= 180 or not valid_text(batch.get("createdAt"))):
         raise ValueError(invalid)
     datetime.fromisoformat(batch["createdAt"].replace("Z", "+00:00"))
+    if "style" in batch:
+        batch["style"] = normalize_style(batch["style"])
     variants = batch.get("variants")
     if not isinstance(variants, list) or len(variants) != 3:
         raise ValueError(invalid)
@@ -129,6 +132,8 @@ def create_batch(folder, hooks, name, metadata):
         "variants": variants,
         **{key: metadata[key] for key in ("width", "height", "duration", "hasAudio", "quality")},
     }
+    if "style" in metadata:
+        batch["style"] = normalize_style(metadata["style"])
     _save(folder, batch)
     return batch
 

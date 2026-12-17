@@ -150,7 +150,6 @@ label { display:grid; min-width:0; gap:7px; font-size:14px; font-weight:600; }
 .monitor-head { margin-bottom:20px; }
 .switch button { padding:0; width:35px; }
 .portrait { position:relative; width:100%; max-width:268px; aspect-ratio:9/16; margin:0 auto; overflow:hidden; border-radius:16px; background:#252239; container-type:inline-size; }
-.live-hook { position:absolute; top:16%; left:50%; transform:translateX(-50%); font:700 6.1cqw/1.16 Arial,sans-serif; color:white; background:#000c; border-radius:2cqw; padding:2cqw 3cqw; width:max-content; max-width:82%; text-wrap:balance; overflow-wrap:anywhere; pointer-events:none; }
 .monitor .note { max-width:280px; margin:16px auto 0; font-size:12px; }
 #file-fallback { position:absolute; left:8%; right:8%; bottom:16%; color:white; font-size:14px; }
 #progress { padding-top:20px; font-weight:600; flex-wrap:wrap; }

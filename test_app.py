@@ -82,6 +82,65 @@ class ApiTest(unittest.TestCase):
             time.sleep(0.01)
         self.fail("O trabalho não terminou.")
 
+    def test_styled_upload_is_normalized_preserved_and_guarded(self):
+        style = {"animation": "rise", "position": "middle", "font": "serif", "color": "#ABCDEF"}
+
+        def encode(source, hooks, folder, quality, on_progress, style):
+            self.assertEqual(style["animation"], "rise")
+            for i in range(1, 4):
+                (folder / f"gancho-{i}.mp4").write_bytes(b"rendered")
+            return dict(META, quality=quality)
+
+        with patch.object(app, "render", encode):
+            headers = {**UPLOAD, "X-Reels-Style": quote(json.dumps(style))}
+            job = self.request("/render", 202, "POST", b"clip", **headers)[0]["id"]
+            batch = self.poll(job)["batch"]
+        self.assertEqual(batch["style"]["color"].upper(), "#ABCDEF")
+        self.assertIn("layout", batch["style"])
+        self.assertEqual(batch, self.request("/api/batches")[0]["batches"][0])
+        for bad in ({"font": "../font.ttf"}, {"animation": "bad"}, {"background": "url(file)"}, []):
+            headers["X-Reels-Style"] = quote(json.dumps(bad))
+            self.request("/render", 400, "POST", b"clip", **headers)
+
+    def test_transparent_preview_and_limits(self):
+        data, headers = self.request("/api/preview", 200, "POST",
+                                     {"hook": "E agora?", "style": {"layout": "editorial"}})
+        self.assertEqual(headers.get_content_type(), "image/png")
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(int.from_bytes(data[16:20], "big"), 540)
+        self.assertEqual(int.from_bytes(data[20:24], "big"), 960)
+        for bad in [None, "a"*101, "hello\nworld", {}, 32]:
+            self.request("/api/preview", 400, "POST", {"hook": bad})
+        self.request("/api/preview", 403, "POST", {"hook": "ok"}, Origin="https://example.com")
+        self.assertEqual(self.request("/api/batches")[0]["batches"], [])
+
+    def test_suggestions_are_private_ephemeral_and_editable(self):
+        result = dict(hooks=HOOKS, transcript="teste", sources=["speech"], model="test")
+        with patch("app.analyze_video", return_value=result) as ai:
+            data, _ = self.request("/api/suggest", 200, "POST", b"clip",
+                                   **{"X-Reels-Context": quote("Ângulo comercial")})
+            self.assertEqual(data, result)
+            path,context = ai.call_args.args
+            self.assertEqual(context,"Ângulo comercial")
+            self.assertFalse(path.exists())
+            self.assertEqual(self.request("/api/batches")[0], {"batches": []})
+            self.request("/api/suggest", 403, "POST", b"clip", Origin="https://example.com")
+            self.request("/api/suggest", 400, "POST", {"context":""})
+            self.request("/api/suggest", 400, "POST", {"context":"x"*801})
+            self.request("/api/suggest", 200, "POST", {"context":"Descrição manual"})
+            self.assertEqual(ai.call_args.args, (None, "Descrição manual"))
+            self.assertEqual(ai.call_count,2)
+        with patch("app.analyze_video",side_effect=ValueError("Sem fala.")) as failed:
+            self.request("/api/suggest", 400, "POST", b"clip")
+            self.assertFalse(failed.call_args.args[0].exists())
+        self.assertTrue(app.PROCESSING_SLOT.acquire(blocking=False))
+        try:
+            self.request("/api/suggest", 429, "POST", b"clip")
+            self.request("/render", 429, "POST", b"clip", **UPLOAD)
+        finally:
+            app.PROCESSING_SLOT.release()
+
+
     def test_private_routes(self):
         self.assertEqual(self.request("/api/batches")[0], {"batches": []})
         self.request("/api/batches", 403, Host="example.org")
@@ -115,6 +174,7 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual(self.request("/api/jobs/" + job)[0],
                                  {"status": "rendering", "current": 2})
                 self.request("/render", 429, "POST", b"clip", **UPLOAD)
+                self.request("/api/suggest", 429, "POST", {"context":"Moagem de café"})
                 self.assertEqual(self.request("/api/batches")[0]["batches"], [])
                 self.request(f"/renders/{job}/gancho-1.mp4", 404)
             finally:
