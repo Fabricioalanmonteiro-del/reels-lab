@@ -25,8 +25,8 @@ python3 app.py
 
 Abra [o Reels Lab local](http://127.0.0.1:8765/), escolha um vídeo de até
 3 minutos e 300 MB e preencha os três ganchos. O texto aparece nos
-primeiros três segundos. As variantes verticais de 720 × 1280 usam a
-mesma edição e áudio entre si. Revise no painel e baixe os MP4s para
+primeiros três segundos. As variantes verticais usam 1080 × 1920 por padrão (defina `REELS_LAB_SIZE=720x1280` para outro
+tamanho) e a mesma edição e áudio entre si. Revise no painel e baixe os MP4s para
 publicar manualmente.
 
 Os arquivos de saída ficam em `renders/` nesta máquina. O servidor
